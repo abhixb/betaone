@@ -1,3 +1,12 @@
+---
+title: betaone
+colorFrom: blue
+colorTo: indigo
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 # betaone
 
 AlphaZero from scratch in PyTorch. Self-play reinforcement learning for two-player zero-sum games with no human data, no opening books, no tablebases. The network learns the game purely by playing itself, guided by Monte Carlo Tree Search.
