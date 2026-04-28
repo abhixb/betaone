@@ -5,8 +5,10 @@ __pycache__/
 .pytest_cache/
 .ipynb_checkpoints/
 
-checkpoints/
+checkpoints/*
+!checkpoints/checkpoint_30.pt
 *.pt
+!checkpoints/checkpoint_30.pt
 *.pth
 
 venv/
