@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Arena</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+    font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+    background: #0a0a0a;
+    color: #e0e0e0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.header {
+    padding: 40px 0 20px;
+    text-align: center;
+}
+
+.header h1 {
+    font-size: 28px;
+    font-weight: 300;
+    letter-spacing: 8px;
+    text-transform: uppercase;
+    color: #fff;
+}
+
+.header .sub {
+    font-size: 12px;
+    color: #555;
+    margin-top: 8px;
+    letter-spacing: 3px;
+}
+
+.controls {
+    display: flex;
+    gap: 12px;
+    margin: 24px 0;
+    flex-wrap: wrap;
+    justify-content: center;
+}
+
+.btn {
+    background: #1a1a1a;
+    border: 1px solid #333;
+    color: #ccc;
+    padding: 10px 24px;
+    font-family: inherit;
+    font-size: 13px;
+    cursor: pointer;
+    letter-spacing: 1px;
+    transition: all 0.2s;
+}
+
+.btn:hover {
+    background: #252525;
+    border-color: #555;
+    color: #fff;
+}
+
+.btn.active {
+    border-color: #4a9eff;
+    color: #4a9eff;
+}
+
+.arena {
+    display: flex;
+    gap: 48px;
+    align-items: flex-start;
+    margin: 20px 0;
+}
+
+.board-container {
+    position: relative;
+}
+
+.status {
+    text-align: center;
+    font-size: 14px;
+    margin-bottom: 16px;
+    height: 20px;
+    color: #888;
+    letter-spacing: 1px;
+}
+
+.status.win { color: #4caf50; }
+.status.lose { color: #f44336; }
+.status.draw { color: #ff9800; }
+.status.thinking { color: #4a9eff; }
+
+/* tictactoe board */
+.ttt-board {
+    display: grid;
+    grid-template-columns: repeat(3, 100px);
+    grid-template-rows: repeat(3, 100px);
+    gap: 4px;
+    background: #222;
+    padding: 4px;
+}
+
+.ttt-cell {
+    background: #111;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 40px;
+    font-weight: 200;
+    cursor: pointer;
+    transition: background 0.15s;
+    position: relative;
+}
+
+.ttt-cell:hover:not(.placed) {
+    background: #1a1a1a;
+}
+
+.ttt-cell.placed { cursor: default; }
+.ttt-cell .piece-x { color: #4a9eff; }
+.ttt-cell .piece-o { color: #f44336; }
+.ttt-cell.last-move { background: #1a1a1a; }
+
+.sidebar {
+    min-width: 200px;
+}
+
+.panel {
+    background: #111;
+    border: 1px solid #222;
+    padding: 16px;
+    margin-bottom: 16px;
+}
+
+.panel h3 {
+    font-size: 11px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: #555;
+    margin-bottom: 12px;
+}
+
+.confidence-bar {
+    margin: 6px 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+}
+
+.confidence-bar .label {
+    width: 30px;
+    color: #888;
+    text-align: right;
+}
+
+.confidence-bar .bar-bg {
+    flex: 1;
+    height: 4px;
+    background: #1a1a1a;
+    position: relative;
+}
+
+.confidence-bar .bar-fill {
+    height: 100%;
+    background: #4a9eff;
+    transition: width 0.3s;
+}
+
+.confidence-bar .pct {
+    width: 40px;
+    font-size: 11px;
+    color: #666;
+}
+
+.score-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 13px;
+    margin: 4px 0;
+}
+
+.score-row .val {
+    color: #fff;
+    font-weight: bold;
+}
+
+.disabled {
+    pointer-events: none;
+    opacity: 0.5;
+}
+</style>
+</head>
+<body>
+
+<div class="header">
+    <div class="sub">neural network + monte carlo tree search</div>
+</div>
+
+<div class="controls">
+    <button class="btn" onclick="newGame(true)">Play First</button>
+    <button class="btn" onclick="newGame(false)">Play Second</button>
+</div>
+
+<div class="arena">
+    <div class="board-container">
+        <div class="status" id="status">choose a game to begin</div>
+        <div id="board"></div>
+    </div>
+    <div class="sidebar">
+        <div class="panel">
+            <h3>AI Analysis</h3>
+            <div id="confidence">waiting...</div>
+        </div>
+        <div class="panel">
+            <h3>Score</h3>
+            <div class="score-row"><span>You</span><span class="val" id="score-human">0</span></div>
+            <div class="score-row"><span>AI</span><span class="val" id="score-ai">0</span></div>
+            <div class="score-row"><span>Draws</span><span class="val" id="score-draw">0</span></div>
+        </div>
+    </div>
+</div>
+
+<script>
+let currentGame = "tictactoe";
+let gameState = null;
+let locked = false;
+let scores = { human: 0, ai: 0, draw: 0 };
+
+function selectGame(name) {
+    currentGame = name;
+    newGame(true);
+}
+
+async function newGame(humanFirst) {
+    locked = true;
+    setStatus("thinking...", "thinking");
+    const resp = await fetch("/api/new", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ game: currentGame, human_first: humanFirst })
+    });
+    gameState = await resp.json();
+    renderBoard();
+    if (gameState.ai_confidence) renderConfidence(gameState.ai_confidence);
+    else document.getElementById("confidence").innerHTML = "your move";
+    locked = false;
+
+    if (gameState.done) {
+        endGame(gameState.result);
+    } else {
+        setStatus("your turn", "");
+    }
+}
+
+async function humanMove(action) {
+    if (locked || gameState.done) return;
+    const legal = getLegalMoves();
+    if (!legal.includes(action)) return;
+
+    locked = true;
+    setStatus("thinking...", "thinking");
+
+    const resp = await fetch("/api/move", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+            game: gameState.game,
+            state: gameState.state,
+            action: action,
+            human_player: gameState.human_player
+        })
+    });
+
+    const result = await resp.json();
+    gameState.state = result.state;
+    gameState.done = result.done;
+    gameState.ai_action = result.ai_action;
+    renderBoard();
+
+    if (result.ai_confidence) renderConfidence(result.ai_confidence);
+
+    if (result.done) {
+        endGame(result.result);
+    } else {
+        setStatus("your turn", "");
+    }
+    locked = false;
+}
+
+function getLegalMoves() {
+    const s = gameState.state;
+    const moves = [];
+    for (let i = 0; i < 9; i++) {
+        if (s[Math.floor(i/3)][i%3] === 0) moves.push(i);
+    }
+    return moves;
+}
+
+function renderBoard() {
+    const board = document.getElementById("board");
+    const s = gameState.state;
+
+    let html = '<div class="ttt-board">';
+    for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 3; c++) {
+            const idx = r * 3 + c;
+            const val = s[r][c];
+            const placed = val !== 0 ? "placed" : "";
+            const last = gameState.ai_action === idx ? "last-move" : "";
+            let piece = "";
+            if (val === 1) piece = '<span class="piece-x">X</span>';
+            else if (val === -1) piece = '<span class="piece-o">O</span>';
+            html += `<div class="ttt-cell ${placed} ${last}" onclick="humanMove(${idx})">${piece}</div>`;
+        }
+    }
+    html += '</div>';
+    board.innerHTML = html;
+}
+
+function renderConfidence(conf) {
+    const el = document.getElementById("confidence");
+    const entries = Object.entries(conf).sort((a, b) => b[1] - a[1]);
+    let html = "";
+    for (const [action, pct] of entries) {
+        const label = `#${action}`;
+        const width = Math.round(pct * 100);
+        html += `<div class="confidence-bar">
+            <span class="label">${label}</span>
+            <div class="bar-bg"><div class="bar-fill" style="width:${width}%"></div></div>
+            <span class="pct">${(pct * 100).toFixed(0)}%</span>
+        </div>`;
+    }
+    el.innerHTML = html;
+}
+
+function endGame(result) {
+    if (result === "human_win") {
+        setStatus("you win", "win");
+        scores.human++;
+    } else if (result === "ai_win") {
+        setStatus("ai wins", "lose");
+        scores.ai++;
+    } else {
+        setStatus("draw", "draw");
+        scores.draw++;
+    }
+    document.getElementById("score-human").textContent = scores.human;
+    document.getElementById("score-ai").textContent = scores.ai;
+    document.getElementById("score-draw").textContent = scores.draw;
+}
+
+function setStatus(text, cls) {
+    const el = document.getElementById("status");
+    el.textContent = text;
+    el.className = "status " + (cls || "");
+}
+
+selectGame("tictactoe");
+</script>
+</body>
+</html>
